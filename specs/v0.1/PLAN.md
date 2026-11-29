@@ -14,7 +14,7 @@ This plan implements `SPEC.md` one module at a time, bottom-up, so each step bui
 
 Files: `go.mod`, `cmd/xlate/main.go` (stub), empty package directories.
 
-- `go mod init xlate`, `go 1.26`.
+- `go mod init xlate`; `go.mod` ends up declaring `go 1.26.0` (what `go mod tidy` writes for these dependencies).
 - `go get github.com/pemistahl/lingua-go@v1.4.0 golang.org/x/text golang.org/x/term github.com/spf13/pflag`.
 - Layout, as in the spec:
 
@@ -58,7 +58,8 @@ Tests (`tags_test.go`):
 | `SameBase` | `en`, `fr` | false |
 | `SameBase` | `Und`, `en` | false (the `Und.Base() == en` trap) |
 | `ToLingua` | `en`, `zh-Hans`, `ja`, `nb`, `tl` | English, Chinese, Japanese, Bokmal, Tagalog |
-| `ToLingua` | `no`, `fil`, `yue` | `lingua.Unknown` |
+| `ToLingua` | `fil` (x/text's canonical form of `tl`) | Tagalog |
+| `ToLingua` | `no`, `yue` | `lingua.Unknown` |
 | `FromLingua` | German, Japanese | `de`, `ja` |
 | `EnglishName` | `pt-BR`, `zh-Hant`, `ja`, `Und` | `Brazilian Portuguese`, `Traditional Chinese`, `Japanese`, `the detected language` |
 
@@ -115,15 +116,15 @@ type ServiceConfig struct {
     2. Decode the top level into a raw struct with `Services map[string]json.RawMessage`, then decode each service.
     3. Apply defaults: `outside_threshold` 0.5, `timeout` 10s, `history` true, `enabled` true, `temperature` 0 (distinguish "absent" from explicit `null`, which means omit: decode into `json.RawMessage` first).
     4. Resolve `type`: explicit value, or the service name if it is `google`, `deepl` or `youdao`; otherwise an error.
-    5. Apply environment overrides: for every string field of every service, `<SERVICE>_<FIELD>` with both parts upper-cased and every non-alphanumeric character replaced by `_`. The environment wins over the file. Fields that are absent from the file but set in the environment are added.
+    5. Apply environment overrides: for every string field present in the file plus the fixed list `api_key`, `app_id`, `app_secret`, `base_url`, `model`, `prompt`, `<SERVICE>_<FIELD>` with both parts upper-cased and every non-alphanumeric character replaced by `_`. The environment wins over the file. Fields that are absent from the file but set in the environment are added.
     6. Validate, returning all problems joined with `errors.Join`.
 - Validation rules:
     - `primary_lang` and `secondary_lang` present and parseable; `frequent_langs` parseable.
-    - Every configured language maps to a lingua language (`ToLingua != Unknown`). The error message for `no`, `fil` and `yue` suggests `nb`/`nn` and `tl`, and says Cantonese is unsupported.
+    - Every configured language maps to a lingua language (`ToLingua != Unknown`). The error message for `no` suggests `nb`/`nn`, and the one for `yue` says Cantonese is unsupported.
     - `primary_lang` and `secondary_lang` do not share a base language.
     - `0 < outside_threshold <= 1`; timeouts positive.
     - At least one enabled service.
-    - Required fields per type, checked after env overrides: `google` needs `api_key`; `deepl` needs `api_key`; `youdao` needs `app_id` and `app_secret`; `openai-compatible` needs `base_url` and `model`.
+    - Required fields per type, checked after env overrides and only for enabled services (unknown `type` and bad timeouts are checked for all services): `google` needs `api_key`; `deepl` needs `api_key`; `youdao` needs `app_id` and `app_secret`; `openai-compatible` needs `base_url` and `model`.
     - Unknown `type` is an error.
 - `Candidates() []language.Tag`: `primary`, `secondary`, then `frequent_langs`, deduplicated by lingua language keeping the first occurrence.
 - `DefaultPath(getenv) string`: `XDGDir(getenv, "XDG_CONFIG_HOME", ".config") + "/xlate/settings.json"`.
@@ -334,7 +335,7 @@ Files: `main.go` (thin), `run.go`.
 9. History: unless `--no-history` or `history: false`, `history.Append`; failure → warning on stderr only.
 10. Exit 0 if any result has a translation, otherwise 1.
 
-Tests (`run_test.go`), using a test registry with a fake service type (`fake`, configured with a canned translation, error or delay), a config file in `t.TempDir()`, `XDG_DATA_HOME` pointing into the temp dir, and `bytes.Buffer` for stdio:
+Tests (`run_test.go`), using a test registry where the `openai-compatible` type is bound to a fake service (configured with a canned translation, error or delay), so config validation of unknown types stays strict, a config file in `t.TempDir()`, `XDG_DATA_HOME` pointing into the temp dir, and `bytes.Buffer` for stdio:
 
 | Case | Expected |
 | --- | --- |

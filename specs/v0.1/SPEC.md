@@ -20,6 +20,7 @@ echo "query" | xlate [flags]
 | `--services` | all enabled services | Comma-separated service names, e.g. `google,deepl`. Names refer to keys in `settings.json`. An unknown or disabled name is a usage error. |
 | `--config` | see [Configuration](#configuration) | Path to `settings.json`. |
 | `--no-history` | off | Do not write this invocation to history. |
+| `-h`, `--help` | | Print usage to stderr and exit `0`. |
 
 Language codes are case-insensitive on input and are normalized to BCP 47 (see [Language codes](#language-codes)). `auto` is matched case-insensitively before tag parsing, since `language.Parse("auto")` fails as not well-formed.
 
@@ -167,7 +168,7 @@ Top-level fields:
 | `history` | no | Whether to write history. Default `true`. `--no-history` overrides it for one call. |
 | `services` | yes | Object mapping a service name to its configuration. At least one must be enabled. |
 
-Every configured language must be supported by lingua-go (75 languages); otherwise validation fails. Notable gaps: Norwegian must be written `nb` or `nn` (not `no`), Filipino as `tl` (not `fil`), and Cantonese (`yue`) is unsupported. Legacy codes such as `iw` and `in` are canonicalized to `he` and `id` by x/text and are fine.
+Every configured language must be supported by lingua-go (75 languages); otherwise validation fails. Notable gaps: Norwegian must be written `nb` or `nn` (not `no`), and Cantonese (`yue`) is unsupported. Legacy codes such as `iw` and `in` are canonicalized to `he` and `id` by x/text and are fine. x/text also canonicalizes `tl` to `fil`, so the two cannot be told apart after parsing; both are accepted and mapped to lingua's Tagalog.
 
 Common service fields:
 
@@ -193,7 +194,9 @@ Multiple `openai-compatible` services may be configured under different names. A
 
 ### Secrets from environment variables
 
-Any string field of a service can be set or overridden by an environment variable named `<SERVICE>_<FIELD>`, upper-cased, with every non-alphanumeric character replaced by `_`. Examples: `DEEPL_API_KEY`, `YOUDAO_APP_SECRET`, `LOCAL_LLM_BASE_URL`. Environment values take precedence over the file, so secrets can be left out of `settings.json` entirely. Required-field validation runs after the overrides are applied.
+A service's string fields can be set or overridden by an environment variable named `<SERVICE>_<FIELD>`, upper-cased, with every non-alphanumeric character replaced by `_`. Examples: `DEEPL_API_KEY`, `YOUDAO_APP_SECRET`, `LOCAL_LLM_BASE_URL`. The fields checked are those present for the service in `settings.json` plus a fixed list: `api_key`, `app_id`, `app_secret`, `base_url`, `model`, `prompt`. Other fields can only be set in the file, since covering arbitrary fields would mean scanning the whole environment. Environment values take precedence over the file, so secrets can be left out of `settings.json` entirely. Required-field validation runs after the overrides are applied.
+
+Validation scope: required fields are checked only for enabled services, so a disabled service may be left incomplete. An unknown `type` or an invalid `timeout` is reported for every service, enabled or not.
 
 ## Execution
 
@@ -220,7 +223,7 @@ Any string field of a service can be set or overridden by an environment variabl
 
 ## Implementation
 
-- Language: Go 1.26 or later (required by current `x/text` and `x/term`), built as a single static binary.
+- Language: Go 1.26 or later (required by current `x/text` and `x/term`), built as a single static binary. `go.mod` declares `go 1.26.0`, since `go mod tidy` rewrites a plain `go 1.26` to that form for these dependencies.
 - Dependencies:
     - `github.com/pemistahl/lingua-go` (v1.4.0) for detection.
     - `golang.org/x/text/language` for tags and `golang.org/x/text/language/display` for English language names in the LLM prompt.
