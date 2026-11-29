@@ -65,7 +65,7 @@ The query is a single argument, so quote anything with spaces: `xlate "hello wor
 | --- | --- | --- |
 | `-s`, `--source_lang` | `auto` | Source language code, or `auto` to detect it. |
 | `-t`, `--target_lang` | `auto` | Target language code, or `auto` to choose it (see below). |
-| `--services` | all enabled | Comma-separated service names, e.g. `deepl,google`. |
+| `--services` | all enabled | Comma-separated service names, e.g. `deepl,google`. A disabled service named here is used anyway. |
 | `--config` | `~/.config/xlate/settings.json` | Path to the settings file. |
 | `--no-history` | off | Don't record this translation in history. |
 | `-h`, `--help` | | Show usage. |
@@ -160,7 +160,7 @@ Every service accepts:
 | Field | Description |
 | --- | --- |
 | `type` | `google`, `deepl`, `youdao` or `openai-compatible`. Can be left out when the service is named `google`, `deepl` or `youdao`. |
-| `enabled` | `false` to keep a service configured but unused. Default `true`. |
+| `enabled` | `false` to keep a service configured but unused unless named in `--services`. Default `true`. |
 | `timeout` | Overrides the top-level `timeout` for this service. |
 
 Service-specific fields:

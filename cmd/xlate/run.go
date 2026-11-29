@@ -141,6 +141,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 
 // selectServices returns the services named in list (in order, without
 // duplicates), or all enabled services sorted by name when list is empty.
+// Naming a disabled service in list selects it anyway.
 func selectServices(cfg *config.Config, list string) ([]string, error) {
 	var names []string
 	if list == "" {
@@ -162,7 +163,9 @@ func selectServices(cfg *config.Config, list string) ([]string, error) {
 			return nil, fmt.Errorf("unknown service %q", name)
 		}
 		if !sc.Enabled {
-			return nil, fmt.Errorf("service %q is disabled", name)
+			if err := sc.CheckRequired(); err != nil {
+				return nil, err
+			}
 		}
 		names = append(names, name)
 	}

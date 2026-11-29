@@ -232,9 +232,21 @@ func validateService(sc ServiceConfig) []error {
 	if sc.Timeout <= 0 {
 		errs = append(errs, fmt.Errorf("services.%s.timeout must be positive, got %s", sc.Name, sc.Timeout))
 	}
-	if !sc.Enabled {
-		return errs
+	if sc.Enabled {
+		errs = append(errs, sc.missingFields(required)...)
 	}
+	return errs
+}
+
+// CheckRequired reports the required fields sc lacks. Load checks them only
+// for enabled services, so callers must check a disabled service before
+// using it.
+func (sc ServiceConfig) CheckRequired() error {
+	return errors.Join(sc.missingFields(requiredFields[sc.Type])...)
+}
+
+func (sc ServiceConfig) missingFields(required []string) []error {
+	var errs []error
 	for _, f := range required {
 		if sc.Fields[f] == "" {
 			errs = append(errs, fmt.Errorf("services.%s: %s is required (or set %s)", sc.Name, f, EnvName(sc.Name, f)))

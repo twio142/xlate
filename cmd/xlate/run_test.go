@@ -126,7 +126,7 @@ func TestFlagsAfterQuery(t *testing.T) {
 }
 
 func TestUsageErrors(t *testing.T) {
-	e := newEnv(t, "", `"a":`+fakeCfg(`,"translation":"A"`)+`,"c":`+fakeCfg(`,"enabled":false`))
+	e := newEnv(t, "", `"a":`+fakeCfg(`,"translation":"A"`)+`,"c":`+fakeCfg(`,"enabled":false`)+`,"d":{"type":"google","enabled":false}`)
 	tests := []struct {
 		name, stdin, want string
 		args              []string
@@ -135,7 +135,7 @@ func TestUsageErrors(t *testing.T) {
 		{"blank stdin", "\n  \n", "empty query", nil},
 		{"bad flag", "", "bogus", []string{"--bogus", "x"}},
 		{"unknown service", "", "unknown service", []string{"--services", "nope", "x"}},
-		{"disabled service", "", "disabled", []string{"--services", "c", "x"}},
+		{"incomplete disabled service", "", "services.d: api_key is required", []string{"--services", "d", "x"}},
 		{"bad source", "", "source_lang", []string{"-s", "not a tag!", "x"}},
 	}
 	for _, tt := range tests {
@@ -173,6 +173,9 @@ func TestServiceOrder(t *testing.T) {
 	}
 	if got := serviceOrder(e.run(t, "", false, "-s", "en", "x").out); !reflect.DeepEqual(got, []string{"a", "b"}) {
 		t.Errorf("default: %v", got)
+	}
+	if got := serviceOrder(e.run(t, "", false, "-s", "en", "--services", "c,a", "x").out); !reflect.DeepEqual(got, []string{"c", "a"}) {
+		t.Errorf("--services c,a with c disabled: %v", got)
 	}
 }
 
