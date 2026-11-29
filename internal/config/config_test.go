@@ -113,8 +113,8 @@ func TestLoadEnvOverrides(t *testing.T) {
 		"deepl":{},
 		"local-llm":{"type":"openai-compatible","base_url":"http://file","model":"m"}}}`,
 		map[string]string{
-			"XLATE_DEEPL_API_KEY":      "test-key",
-			"XLATE_LOCAL_LLM_BASE_URL": "http://env",
+			"DEEPL_API_KEY":      "test-key",
+			"LOCAL_LLM_BASE_URL": "http://env",
 		})
 	if got := cfg.Services["deepl"].Fields["api_key"]; got != "test-key" {
 		t.Errorf("deepl api_key %q", got)
@@ -150,7 +150,7 @@ func TestLoadValidation(t *testing.T) {
 
 func TestLoadEnvSatisfiesRequired(t *testing.T) {
 	body := `{"primary_lang":"zh-Hans","secondary_lang":"en","services":{"youdao":{"app_id":"app-id-123"}}}`
-	cfg := mustLoad(t, body, map[string]string{"XLATE_YOUDAO_APP_SECRET": "secret-xyz"})
+	cfg := mustLoad(t, body, map[string]string{"YOUDAO_APP_SECRET": "secret-xyz"})
 	if got := cfg.Services["youdao"].Fields["app_secret"]; got != "secret-xyz" {
 		t.Errorf("app_secret %q", got)
 	}

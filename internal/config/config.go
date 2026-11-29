@@ -71,7 +71,7 @@ type rawConfig struct {
 }
 
 // Load reads, decodes and validates the config at path. getenv supplies
-// XLATE_<SERVICE>_<FIELD> overrides.
+// <SERVICE>_<FIELD> overrides.
 func Load(path string, getenv func(string) string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -245,7 +245,7 @@ func validateService(sc ServiceConfig) []error {
 
 // EnvName is the environment variable that overrides field of service.
 func EnvName(service, field string) string {
-	return "XLATE_" + envPart(service) + "_" + envPart(field)
+	return envPart(service) + "_" + envPart(field)
 }
 
 func envPart(s string) string {
