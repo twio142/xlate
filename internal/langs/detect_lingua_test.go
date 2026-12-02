@@ -10,6 +10,8 @@ func TestDetectLingua(t *testing.T) {
 	tests := []struct{ text, want string }{
 		{"Hallo Welt, wie geht es dir?", "de"},
 		{"The quick brown fox jumps over the lazy dog", "en"},
+		{"Cabinet of Infographic Curiosities", "en"},
+		{"Gallia est omnis divisa in partes tres", "la"},
 		{"hello", "en"},
 		{"chat", "en"},
 		{"bonjour", "fr"},

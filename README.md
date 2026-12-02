@@ -61,14 +61,14 @@ echo "query" | xlate [flags]
 
 The query is a single argument, so quote anything with spaces: `xlate "hello world"`. Passing several words without quotes is an error. Without an argument, `xlate` reads the whole of stdin. Flags can go before or after the query.
 
-| Flag | Default | Description |
-| --- | --- | --- |
-| `-s`, `--source_lang` | `auto` | Source language code, or `auto` to detect it. |
-| `-t`, `--target_lang` | `auto` | Target language code, or `auto` to choose it (see below). |
-| `--services` | all enabled | Comma-separated service names, e.g. `deepl,google`. A disabled service named here is used anyway. |
-| `--config` | `~/.config/xlate/settings.json` | Path to the settings file. |
-| `--no-history` | off | Don't record this translation in history. |
-| `-h`, `--help` | | Show usage. |
+| Flag                  | Default                         | Description                                                                                       |
+| --------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `-s`, `--source_lang` | `auto`                          | Source language code, or `auto` to detect it.                                                     |
+| `-t`, `--target_lang` | `auto`                          | Target language code, or `auto` to choose it (see below).                                         |
+| `--services`          | all enabled                     | Comma-separated service names, e.g. `deepl,google`. A disabled service named here is used anyway. |
+| `--config`            | `~/.config/xlate/settings.json` | Path to the settings file.                                                                        |
+| `--no-history`        | off                             | Don't record this translation in history.                                                         |
+| `-h`, `--help`        |                                 | Show usage.                                                                                       |
 
 Language codes are BCP 47 tags such as `en`, `ja`, `fr`, `zh-Hans`, `zh-Hant`, `pt-BR`, case-insensitive.
 
@@ -141,15 +141,15 @@ Full example:
 
 ### Top-level settings
 
-| Setting | Required | Default | Description |
-| --- | --- | --- | --- |
-| `primary_lang` | yes | | Your main language; the usual target. |
-| `secondary_lang` | yes | | Target for text that is already in `primary_lang`. Must be a different language. |
-| `frequent_langs` | no | `[]` | Other languages you often translate from. Improves detection. |
-| `outside_threshold` | no | `0.5` | How confident detection must be (0 to 1) before reporting a language that isn't in your settings. |
-| `timeout` | no | `10s` | Per-service request timeout, e.g. `5s`, `1m`. |
-| `history` | no | `true` | Record translations in the history file. |
-| `services` | yes | | The services to use, keyed by a name you choose. At least one must be enabled. |
+| Setting             | Required | Default | Description                                                                                                                                                                                              |
+| ------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `primary_lang`      | yes      |         | Your main language; the usual target.                                                                                                                                                                    |
+| `secondary_lang`    | yes      |         | Target for text that is already in `primary_lang`. Must be a different language.                                                                                                                         |
+| `frequent_langs`    | no       | `[]`    | Other languages you often translate from. Improves detection.                                                                                                                                            |
+| `outside_threshold` | no       | `0.5`   | How confident the quick first look must be (0 to 1) before a language that isn't in your settings is considered. It is reported only if it also beats your languages in the accurate check that follows. |
+| `timeout`           | no       | `10s`   | Per-service request timeout, e.g. `5s`, `1m`.                                                                                                                                                            |
+| `history`           | no       | `true`  | Record translations in the history file.                                                                                                                                                                 |
+| `services`          | yes      |         | The services to use, keyed by a name you choose. At least one must be enabled.                                                                                                                           |
 
 Detection supports 75 languages. A few codes need care: write Norwegian as `nb` or `nn` (not `no`); Cantonese (`yue`) is not supported.
 
@@ -157,19 +157,19 @@ Detection supports 75 languages. A few codes need care: write Norwegian as `nb` 
 
 Every service accepts:
 
-| Field | Description |
-| --- | --- |
-| `type` | `google`, `deepl`, `youdao` or `openai-compatible`. Can be left out when the service is named `google`, `deepl` or `youdao`. |
-| `enabled` | `false` to keep a service configured but unused unless named in `--services`. Default `true`. |
-| `timeout` | Overrides the top-level `timeout` for this service. |
+| Field     | Description                                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `type`    | `google`, `deepl`, `youdao` or `openai-compatible`. Can be left out when the service is named `google`, `deepl` or `youdao`. |
+| `enabled` | `false` to keep a service configured but unused unless named in `--services`. Default `true`.                                |
+| `timeout` | Overrides the top-level `timeout` for this service.                                                                          |
 
 Service-specific fields:
 
-| Type | Fields |
-| --- | --- |
-| `google` | `api_key` (Cloud Translation API key) |
-| `deepl` | `api_key`. Free-plan keys end in `:fx` and are detected automatically. |
-| `youdao` | `app_id`, `app_secret` (from Youdao AI Cloud, 有道智云) |
+| Type                | Fields                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `google`            | `api_key` (Cloud Translation API key)                                                                                                                                                                                     |
+| `deepl`             | `api_key`. Free-plan keys end in `:fx` and are detected automatically.                                                                                                                                                    |
+| `youdao`            | `app_id`, `app_secret` (from Youdao AI Cloud, 有道智云)                                                                                                                                                                   |
 | `openai-compatible` | `base_url` (required), `model` (required), `api_key` (optional for local servers), `temperature` (default `0`; set `null` to leave it out for models that reject it), `prompt` (optional custom system prompt, see below) |
 
 You can configure several `openai-compatible` services under different names, e.g. a local model and a hosted one.
@@ -186,13 +186,13 @@ You are a translation engine. Translate the user's text from {source_lang} to {t
 
 Any of `api_key`, `app_id`, `app_secret`, `base_url`, `model` and `prompt` can be set through an environment variable named `<SERVICE>_<FIELD>`, upper-cased, with any character other than letters and digits turned into `_`. Environment variables win over the file.
 
-| Service name | Field | Variable |
-| --- | --- | --- |
-| `deepl` | `api_key` | `DEEPL_API_KEY` |
-| `google` | `api_key` | `GOOGLE_API_KEY` |
-| `youdao` | `app_secret` | `YOUDAO_APP_SECRET` |
-| `local-llm` | `base_url` | `LOCAL_LLM_BASE_URL` |
-| `openai` | `api_key` | `OPENAI_API_KEY` |
+| Service name | Field        | Variable             |
+| ------------ | ------------ | -------------------- |
+| `deepl`      | `api_key`    | `DEEPL_API_KEY`      |
+| `google`     | `api_key`    | `GOOGLE_API_KEY`     |
+| `youdao`     | `app_secret` | `YOUDAO_APP_SECRET`  |
+| `local-llm`  | `base_url`   | `LOCAL_LLM_BASE_URL` |
+| `openai`     | `api_key`    | `OPENAI_API_KEY`     |
 
 Note that this means a service named `openai` or `google` picks up `OPENAI_API_KEY` or `GOOGLE_API_KEY` if you already have them set for other tools.
 
@@ -200,21 +200,21 @@ Note that this means a service named `openai` or `google` picks up `OPENAI_API_K
 
 `xlate` prints one JSON object. It is indented when printed to a terminal and on one line when piped.
 
-| Field | Description |
-| --- | --- |
-| `source_lang` | The given or detected source language (`und` if it could not be detected). |
-| `target_lang` | The target language used. |
+| Field          | Description                                                                       |
+| -------------- | --------------------------------------------------------------------------------- |
+| `source_lang`  | The given or detected source language (`und` if it could not be detected).        |
+| `target_lang`  | The target language used.                                                         |
 | `translations` | One entry per service: `service`, `translation` (or `null`), `error` (or `null`). |
 
 Services are queried in parallel. One failing service never stops the others; its entry carries the error instead. Entries are in `--services` order, or alphabetical by name.
 
 Exit codes:
 
-| Code | Meaning |
-| --- | --- |
-| `0` | At least one service returned a translation. |
-| `1` | Every service failed. The JSON is still printed. |
-| `2` | Usage or settings error. Nothing is printed to stdout; the reason is on stderr. |
+| Code | Meaning                                                                         |
+| ---- | ------------------------------------------------------------------------------- |
+| `0`  | At least one service returned a translation.                                    |
+| `1`  | Every service failed. The JSON is still printed.                                |
+| `2`  | Usage or settings error. Nothing is printed to stdout; the reason is on stderr. |
 
 ## History
 

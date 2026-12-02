@@ -30,12 +30,15 @@ func (s linguaScorer) Scores(text string) []Score {
 }
 
 // Detector detects the source language in two passes, preferring the
-// configured candidate languages.
+// configured candidate languages. Pass 1 (all languages, low accuracy) can only
+// nominate a language outside the candidates; pass 2 (high accuracy, the
+// candidates plus any nominee) decides. Pass 1 alone is not trusted because low
+// accuracy mode is overconfident on short text, e.g. English titles as Latin.
 type Detector struct {
-	all        scorer // pass 1: all languages, low accuracy
-	candidates scorer // pass 2: candidate languages, high accuracy
-	list       []language.Tag
-	threshold  float64
+	all       scorer                                 // pass 1
+	pass2     func(nominee []lingua.Language) scorer // nil scorer if under two languages
+	list      []language.Tag
+	threshold float64
 }
 
 // NewDetector builds a detector for candidates (in priority order, already
@@ -45,15 +48,18 @@ func NewDetector(candidates []language.Tag, outsideThreshold float64) *Detector 
 	for _, t := range candidates {
 		ls = append(ls, ToLingua(t))
 	}
-	d := &Detector{
-		all:       linguaScorer{lingua.NewLanguageDetectorBuilder().FromAllLanguages().WithLowAccuracyMode().Build()},
+	return &Detector{
+		all: linguaScorer{lingua.NewLanguageDetectorBuilder().FromAllLanguages().WithLowAccuracyMode().Build()},
+		pass2: func(nominee []lingua.Language) scorer {
+			langs := append(ls[:len(ls):len(ls)], nominee...)
+			if len(langs) < 2 { // FromLanguages panics on fewer
+				return nil
+			}
+			return linguaScorer{lingua.NewLanguageDetectorBuilder().FromLanguages(langs...).Build()}
+		},
 		list:      candidates,
 		threshold: outsideThreshold,
 	}
-	if len(ls) >= 2 { // FromLanguages panics on fewer
-		d.candidates = linguaScorer{lingua.NewLanguageDetectorBuilder().FromLanguages(ls...).Build()}
-	}
-	return d
 }
 
 // Detect returns the language of text, or language.Und if it has no letters.
@@ -63,17 +69,20 @@ func (d *Detector) Detect(text string) language.Tag {
 		return language.Und
 	}
 	top := scores[0]
+	var nominee []lingua.Language
 	if d.index(top.Lang) < 0 && top.Value >= d.threshold {
-		return d.kanji(text, FromLingua(top.Lang))
+		nominee = []lingua.Language{top.Lang}
 	}
-	result := language.Und
-	if d.candidates != nil {
-		if s := d.candidates.Scores(text); len(s) > 0 {
+	if s := d.pass2(nominee); s != nil {
+		if s := s.Scores(text); len(s) > 0 {
 			top = s[0]
 		}
 	}
+	result := language.Und
 	if i := d.index(top.Lang); i >= 0 {
 		result = d.list[i]
+	} else if len(nominee) > 0 && top.Lang == nominee[0] {
+		result = FromLingua(top.Lang)
 	} else if len(d.list) > 0 {
 		result = d.list[0]
 	}
