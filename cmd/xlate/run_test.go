@@ -196,7 +196,7 @@ func TestPartialAndTotalFailure(t *testing.T) {
 		t.Errorf("partial: code %d", r.code)
 	}
 	bad := r.out.Translations[0]
-	if bad.Service != "bad" || bad.Translation != nil || bad.Error == nil || *bad.Error != "bad: boom" {
+	if bad.Service != "bad" || bad.Translation != nil || bad.Error == nil || *bad.Error != "boom" {
 		t.Errorf("error entry: %+v", bad)
 	}
 	if !strings.Contains(r.stdout, `"translation":null`) {

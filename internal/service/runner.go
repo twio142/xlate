@@ -29,7 +29,6 @@ func runOne(ctx context.Context, svc Service, timeout time.Duration, text string
 	name := svc.Name()
 	res.Service = name
 	fail := func(msg string) {
-		msg = name + ": " + msg
 		res.Translation, res.Error = nil, &msg
 	}
 	defer func() {

@@ -48,9 +48,9 @@ func TestRunOrder(t *testing.T) {
 	}
 }
 
-func TestRunErrorPrefix(t *testing.T) {
+func TestRunError(t *testing.T) {
 	res := run(fake{name: "svc", err: errors.New("boom")})
-	if res[0].Translation != nil || res[0].Error == nil || *res[0].Error != "svc: boom" {
+	if res[0].Translation != nil || res[0].Error == nil || *res[0].Error != "boom" {
 		t.Errorf("got %+v", res[0])
 	}
 }
@@ -70,7 +70,7 @@ func TestRunTimeout(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
 		t.Errorf("Run took %s", elapsed)
 	}
-	if res[0].Error == nil || *res[0].Error != "stuck: timed out after 50ms" {
+	if res[0].Error == nil || *res[0].Error != "timed out after 50ms" {
 		t.Errorf("stuck: %+v", res[0])
 	}
 	if res[1].Translation == nil || *res[1].Translation != "x" {
@@ -80,7 +80,7 @@ func TestRunTimeout(t *testing.T) {
 
 func TestRunPanic(t *testing.T) {
 	res := run(fake{name: "bad", panic: true}, fake{name: "good", out: "y"})
-	if res[0].Error == nil || *res[0].Error != "bad: panic: kaboom" || res[0].Translation != nil {
+	if res[0].Error == nil || *res[0].Error != "panic: kaboom" || res[0].Translation != nil {
 		t.Errorf("bad: %+v", res[0])
 	}
 	if res[1].Translation == nil || *res[1].Translation != "y" {
@@ -94,7 +94,7 @@ func TestResultJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"service":"a","translation":"x","error":null},{"service":"b","translation":null,"error":"b: e"}]`
+	want := `[{"service":"a","translation":"x","error":null},{"service":"b","translation":null,"error":"e"}]`
 	if string(got) != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
