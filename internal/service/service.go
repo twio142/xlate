@@ -15,6 +15,13 @@ type Service interface {
 	Translate(ctx context.Context, text string, source, target language.Tag) (string, error)
 }
 
+// Streamer is implemented by services that can report partial output.
+type Streamer interface {
+	// TranslateStream calls emit with each new chunk, in order, from the
+	// calling goroutine, and returns the full translation.
+	TranslateStream(ctx context.Context, text string, source, target language.Tag, emit func(chunk string)) (string, error)
+}
+
 // Result is one service's outcome. Exactly one of Translation and Error is
 // non-nil; nil encodes as JSON null.
 type Result struct {

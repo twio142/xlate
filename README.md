@@ -68,6 +68,7 @@ The query is a single argument, so quote anything with spaces: `xlate "hello wor
 | `--services`          | all enabled                     | Comma-separated service names, e.g. `deepl,google`. A disabled service named here is used anyway. |
 | `--config`            | `~/.config/xlate/settings.json` | Path to the settings file.                                                                        |
 | `--no-history`        | off                             | Don't record this translation in history.                                                         |
+| `--stream`            | off                             | Print results as they arrive, one JSON event per line (see [Streaming](#streaming)).              |
 | `-h`, `--help`        |                                 | Show usage.                                                                                       |
 
 Language codes are BCP 47 tags such as `en`, `ja`, `fr`, `zh-Hans`, `zh-Hant`, `pt-BR`, case-insensitive.
@@ -215,6 +216,24 @@ Exit codes:
 | `0`  | At least one service returned a translation.                                    |
 | `1`  | Every service failed. The JSON is still printed.                                |
 | `2`  | Usage or settings error. Nothing is printed to stdout; the reason is on stderr. |
+
+### Streaming
+
+With `--stream`, `xlate` prints one JSON event per line instead, as soon as each is known:
+
+```json
+{"type":"start","source_lang":"en","target_lang":"zh-Hans","services":["deepl","openai"]}
+{"type":"result","service":"deepl","translation":"你好，世界","error":null}
+{"type":"delta","service":"openai","text":"你好"}
+{"type":"delta","service":"openai","text":"，世界"}
+{"type":"result","service":"openai","translation":"你好，世界","error":null}
+```
+
+- `start` comes first and lists the services queried. There is one `result` per service, in the order they finish.
+- `delta` events carry the next piece of text from services that support streaming (currently `openai-compatible`). Others send only their `result`.
+- A `result` is final: show its `translation` in place of the joined deltas. If it has an `error`, discard any deltas already received for that service.
+
+Exit codes and history are the same as without `--stream`.
 
 ## History
 

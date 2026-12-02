@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/text/language"
 )
@@ -14,19 +15,71 @@ import (
 // Run queries all services concurrently, each with its own timeout, and
 // returns the results in the order of services.
 func Run(ctx context.Context, services []Service, timeouts map[string]time.Duration, text string, source, target language.Tag) []Result {
+	return runAll(ctx, services, timeouts, text, source, target, nil)
+}
+
+// StreamHandler receives events from RunStream. Calls are serialized, so a
+// handler may write to a shared writer without locking.
+type StreamHandler struct {
+	// Delta receives the next non-empty chunk of a streaming service's
+	// translation, with the translation's leading whitespace dropped.
+	Delta func(service, chunk string)
+	// Result receives each service's outcome as it completes.
+	Result func(Result)
+}
+
+// RunStream is Run with events: services implementing Streamer report their
+// partial output through h.Delta, and every result is passed to h.Result as
+// soon as it is known. It returns the results in the order of services.
+func RunStream(ctx context.Context, services []Service, timeouts map[string]time.Duration, text string, source, target language.Tag, h StreamHandler) []Result {
+	return runAll(ctx, services, timeouts, text, source, target, &h)
+}
+
+func runAll(ctx context.Context, services []Service, timeouts map[string]time.Duration, text string, source, target language.Tag, h *StreamHandler) []Result {
 	results := make([]Result, len(services))
+	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for i, svc := range services {
 		wg.Go(func() {
-			results[i] = runOne(ctx, svc, timeouts[svc.Name()], text, source, target)
+			translate := svc.Translate
+			if st, ok := svc.(Streamer); ok && h != nil && h.Delta != nil {
+				translate = func(ctx context.Context, text string, source, target language.Tag) (string, error) {
+					return st.TranslateStream(ctx, text, source, target, deltaEmitter(&mu, svc.Name(), h.Delta))
+				}
+			}
+			results[i] = runOne(ctx, svc.Name(), translate, timeouts[svc.Name()], text, source, target)
+			if h != nil && h.Result != nil {
+				mu.Lock()
+				defer mu.Unlock()
+				h.Result(results[i])
+			}
 		})
 	}
 	wg.Wait()
 	return results
 }
 
-func runOne(ctx context.Context, svc Service, timeout time.Duration, text string, source, target language.Tag) (res Result) {
-	name := svc.Name()
+// deltaEmitter returns an emit function that drops the translation's leading
+// whitespace and empty chunks and calls delta under mu.
+func deltaEmitter(mu *sync.Mutex, name string, delta func(service, chunk string)) func(string) {
+	started := false
+	return func(chunk string) {
+		if !started {
+			chunk = strings.TrimLeftFunc(chunk, unicode.IsSpace)
+			started = chunk != ""
+		}
+		if chunk == "" {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		delta(name, chunk)
+	}
+}
+
+type translateFunc func(ctx context.Context, text string, source, target language.Tag) (string, error)
+
+func runOne(ctx context.Context, name string, translate translateFunc, timeout time.Duration, text string, source, target language.Tag) (res Result) {
 	res.Service = name
 	fail := func(msg string) {
 		res.Translation, res.Error = nil, &msg
@@ -41,7 +94,7 @@ func runOne(ctx context.Context, svc Service, timeout time.Duration, text string
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	out, err := svc.Translate(ctx, text, source, target)
+	out, err := translate(ctx, text, source, target)
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		fail("timed out after " + timeout.String())

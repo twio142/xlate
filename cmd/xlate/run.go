@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/spf13/pflag"
+	"golang.org/x/text/language"
 
 	"xlate/internal/config"
 	"xlate/internal/history"
@@ -49,6 +50,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	servicesFlag := fs.String("services", "", "comma-separated service names (default: all enabled)")
 	cfgPath := fs.String("config", "", "path to settings.json")
 	noHistory := fs.Bool("no-history", false, "do not write this invocation to history")
+	stream := fs.Bool("stream", false, "print NDJSON events as results arrive")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, pflag.ErrHelp) {
 			return exitOK
@@ -115,13 +117,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 		target = langs.SelectTarget(source, cfg.PrimaryLang, cfg.SecondaryLang)
 	}
 
-	out := output{
-		SourceLang:   source.String(),
-		TargetLang:   target.String(),
-		Translations: service.Run(context.Background(), services, timeouts, query, source, target),
-	}
-	if err := writeJSON(stdout, out, isTTY); err != nil {
-		fmt.Fprintf(stderr, "xlate: writing output: %v\n", err)
+	out := output{SourceLang: source.String(), TargetLang: target.String()}
+	if *stream {
+		out.Translations = runStream(stdout, stderr, services, timeouts, query, source, target, names)
+	} else {
+		out.Translations = service.Run(context.Background(), services, timeouts, query, source, target)
+		if err := writeJSON(stdout, out, isTTY); err != nil {
+			fmt.Fprintf(stderr, "xlate: writing output: %v\n", err)
+		}
 	}
 
 	if cfg.History && !*noHistory {
@@ -173,6 +176,43 @@ func selectServices(cfg *config.Config, list string) ([]string, error) {
 		return nil, errors.New("--services lists no services")
 	}
 	return names, nil
+}
+
+type startEvent struct {
+	Type       string   `json:"type"`
+	SourceLang string   `json:"source_lang"`
+	TargetLang string   `json:"target_lang"`
+	Services   []string `json:"services"`
+}
+
+type deltaEvent struct {
+	Type    string `json:"type"`
+	Service string `json:"service"`
+	Text    string `json:"text"`
+}
+
+type resultEvent struct {
+	Type string `json:"type"`
+	service.Result
+}
+
+// runStream prints the --stream NDJSON events and returns the results in the
+// order of services. Only the first write error is reported.
+func runStream(stdout, stderr io.Writer, services []service.Service, timeouts map[string]time.Duration, query string, source, target language.Tag, names []string) []service.Result {
+	var werr error
+	emit := func(v any) {
+		if werr != nil {
+			return
+		}
+		if werr = writeJSON(stdout, v, false); werr != nil {
+			fmt.Fprintf(stderr, "xlate: writing output: %v\n", werr)
+		}
+	}
+	emit(startEvent{Type: "start", SourceLang: source.String(), TargetLang: target.String(), Services: names})
+	return service.RunStream(context.Background(), services, timeouts, query, source, target, service.StreamHandler{
+		Delta:  func(name, chunk string) { emit(deltaEvent{Type: "delta", Service: name, Text: chunk}) },
+		Result: func(r service.Result) { emit(resultEvent{Type: "result", Result: r}) },
+	})
 }
 
 func writeJSON(w io.Writer, v any, indent bool) error {

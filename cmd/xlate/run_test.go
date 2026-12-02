@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -49,12 +50,33 @@ func (f fakeService) Translate(ctx context.Context, text string, source, target 
 	return f.translation, nil
 }
 
+// streamingFake emits its chunks, then returns their concatenation (and
+// error, if set).
+type streamingFake struct {
+	fakeService
+	chunks []string
+}
+
+func (f streamingFake) TranslateStream(ctx context.Context, text string, source, target language.Tag, emit func(string)) (string, error) {
+	for _, c := range f.chunks {
+		emit(c)
+	}
+	if f.err != "" {
+		return "", errors.New(f.err)
+	}
+	return strings.Join(f.chunks, ""), nil
+}
+
 // testRegistry binds the openai-compatible type (which config validation
-// accepts) to the fake.
+// accepts) to the fake. A "chunks" field ("|"-separated) makes it stream.
 func testRegistry(rec *recorder) service.Registry {
 	return service.Registry{config.TypeOpenAI: func(cfg config.ServiceConfig, _ *http.Client) (service.Service, error) {
 		d, _ := time.ParseDuration(cfg.Fields["delay"])
-		return fakeService{cfg.Name, cfg.Fields["translation"], cfg.Fields["error"], d, rec}, nil
+		f := fakeService{cfg.Name, cfg.Fields["translation"], cfg.Fields["error"], d, rec}
+		if c := cfg.Fields["chunks"]; c != "" {
+			return streamingFake{f, strings.Split(c, "|")}, nil
+		}
+		return f, nil
 	}}
 }
 
@@ -102,7 +124,7 @@ func (e *env) run(t *testing.T, stdin string, tty bool, args ...string) result {
 	args = append([]string{"--config", e.cfgPath}, args...)
 	code := run(args, strings.NewReader(stdin), &stdout, &stderr, func(k string) string { return e.vars[k] }, tty, testRegistry(e.rec))
 	r := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
-	if r.stdout != "" {
+	if r.stdout != "" && !slices.Contains(args, "--stream") {
 		if err := json.Unmarshal(stdout.Bytes(), &r.out); err != nil {
 			t.Fatalf("stdout is not JSON: %q", r.stdout)
 		}
@@ -290,5 +312,57 @@ func TestDetectGerman(t *testing.T) {
 	r := defaultEnv(t).run(t, "", false, "-t", "auto", "-s", "auto", "Hallo Welt, wie geht es dir?")
 	if r.out.SourceLang != "de" || r.out.TargetLang != "zh-Hans" {
 		t.Errorf("got %+v", r.out)
+	}
+}
+
+func TestStream(t *testing.T) {
+	e := newEnv(t, "", `"slow":`+fakeCfg(`,"translation":"S","delay":"100ms"`)+
+		`,"llm":`+fakeCfg(`,"chunks":"Bon|jour"`)+
+		`,"bad":`+fakeCfg(`,"error":"boom"`))
+	r := e.run(t, "", true, "--stream", "-s", "en", "-t", "fr", "hello")
+	if r.code != 0 {
+		t.Fatalf("code %d, stderr %q", r.code, r.stderr)
+	}
+	lines := strings.Split(strings.TrimSuffix(r.stdout, "\n"), "\n")
+	want := []string{
+		`{"type":"start","source_lang":"en","target_lang":"fr","services":["bad","llm","slow"]}`,
+		`{"type":"result","service":"bad","translation":null,"error":"boom"}`,
+		`{"type":"delta","service":"llm","text":"Bon"}`,
+		`{"type":"delta","service":"llm","text":"jour"}`,
+		`{"type":"result","service":"llm","translation":"Bonjour","error":null}`,
+		`{"type":"result","service":"slow","translation":"S","error":null}`,
+	}
+	if len(lines) != len(want) || lines[0] != want[0] || lines[5] != want[5] {
+		t.Fatalf("stdout:\n%s", r.stdout)
+	}
+	// bad and llm finish at about the same time, so only llm's own order is fixed.
+	var llm []string
+	for _, l := range lines[1:5] {
+		if l != want[1] {
+			llm = append(llm, l)
+		}
+	}
+	if !slices.Contains(lines, want[1]) || !reflect.DeepEqual(llm, want[2:5]) {
+		t.Errorf("stdout:\n%s", r.stdout)
+	}
+
+	data, err := os.ReadFile(e.historyPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var h output
+	if err := json.Unmarshal(data, &h); err != nil {
+		t.Fatal(err)
+	}
+	if got := serviceOrder(h); !reflect.DeepEqual(got, []string{"bad", "llm", "slow"}) || *h.Translations[1].Translation != "Bonjour" {
+		t.Errorf("history: %s", data)
+	}
+}
+
+func TestStreamAllFail(t *testing.T) {
+	e := newEnv(t, "", `"bad":`+fakeCfg(`,"error":"boom"`))
+	r := e.run(t, "", false, "--stream", "--no-history", "-s", "en", "x")
+	if r.code != 1 || strings.Count(r.stdout, "\n") != 2 {
+		t.Errorf("code %d, stdout %q", r.code, r.stdout)
 	}
 }

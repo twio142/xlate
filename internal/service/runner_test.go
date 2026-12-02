@@ -99,3 +99,81 @@ func TestResultJSON(t *testing.T) {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
+
+type streamFake struct {
+	fake
+	chunks []string
+	err    error
+}
+
+func (f streamFake) TranslateStream(ctx context.Context, text string, source, target language.Tag, emit func(string)) (string, error) {
+	var out string
+	for _, c := range f.chunks {
+		emit(c)
+		out += c
+	}
+	return out, f.err
+}
+
+type event struct{ kind, service, text string }
+
+func runStream(services ...Service) ([]Result, []event) {
+	timeouts := map[string]time.Duration{}
+	for _, s := range services {
+		timeouts[s.Name()] = time.Second
+	}
+	var events []event
+	res := RunStream(context.Background(), services, timeouts, "hello", language.English, language.Japanese, StreamHandler{
+		Delta: func(s, c string) { events = append(events, event{"delta", s, c}) },
+		Result: func(r Result) {
+			text := ""
+			if r.Translation != nil {
+				text = *r.Translation
+			}
+			events = append(events, event{"result", r.Service, text})
+		},
+	})
+	return res, events
+}
+
+func TestRunStreamEvents(t *testing.T) {
+	res, events := runStream(
+		fake{name: "slow", out: "S", delay: 50 * time.Millisecond},
+		streamFake{fake: fake{name: "llm"}, chunks: []string{"\n ", "", "  你", "好 ", "\n"}},
+	)
+	want := []event{
+		{"delta", "llm", "你"},
+		{"delta", "llm", "好 "},
+		{"delta", "llm", "\n"},
+		{"result", "llm", "你好"},
+		{"result", "slow", "S"},
+	}
+	if len(events) != len(want) {
+		t.Fatalf("events: %q", events)
+	}
+	for i := range want {
+		if events[i] != want[i] {
+			t.Errorf("event %d: got %q, want %q", i, events[i], want[i])
+		}
+	}
+	if res[0].Service != "slow" || res[1].Service != "llm" {
+		t.Errorf("order: %+v", res)
+	}
+}
+
+func TestRunStreamError(t *testing.T) {
+	res, events := runStream(streamFake{fake: fake{name: "llm"}, chunks: []string{"part"}, err: errors.New("cut")})
+	if len(events) != 2 || events[0] != (event{"delta", "llm", "part"}) || events[1] != (event{"result", "llm", ""}) {
+		t.Errorf("events: %q", events)
+	}
+	if res[0].Translation != nil || res[0].Error == nil || *res[0].Error != "cut" {
+		t.Errorf("got %+v", res[0])
+	}
+}
+
+func TestRunDoesNotStream(t *testing.T) {
+	res := run(streamFake{fake: fake{name: "llm", out: "plain"}, chunks: []string{"x"}})
+	if res[0].Translation == nil || *res[0].Translation != "plain" {
+		t.Errorf("got %+v", res[0])
+	}
+}

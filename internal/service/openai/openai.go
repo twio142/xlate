@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"strings"
 
@@ -68,6 +69,41 @@ type response struct {
 
 // Translate implements service.Service.
 func (t *Translator) Translate(ctx context.Context, text string, source, target language.Tag) (string, error) {
+	req, err := t.newRequest(text, source, target, false)
+	if err != nil {
+		return "", err
+	}
+	var resp response
+	if err := service.DoJSON(ctx, t.client, req, &resp, errorMessage); err != nil {
+		return "", err
+	}
+	return resp.content()
+}
+
+// TranslateStream implements service.Streamer. A server that ignores
+// "stream" and replies with plain JSON is handled as in Translate, without
+// calling emit.
+func (t *Translator) TranslateStream(ctx context.Context, text string, source, target language.Tag, emit func(string)) (string, error) {
+	req, err := t.newRequest(text, source, target, true)
+	if err != nil {
+		return "", err
+	}
+	resp, err := service.Do(ctx, t.client, req, errorMessage)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mt != "text/event-stream" {
+		var r response
+		if err := service.DecodeJSON(resp.Body, &r); err != nil {
+			return "", err
+		}
+		return r.content()
+	}
+	return readStream(resp.Body, emit)
+}
+
+func (t *Translator) newRequest(text string, source, target language.Tag, stream bool) (*http.Request, error) {
 	b, err := json.Marshal(request{
 		Model: t.model,
 		Messages: []message{
@@ -75,26 +111,30 @@ func (t *Translator) Translate(ctx context.Context, text string, source, target 
 			{Role: "user", Content: text},
 		},
 		Temperature: t.temperature,
+		Stream:      stream,
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	req, err := http.NewRequest(http.MethodPost, t.url, bytes.NewReader(b))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if stream {
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	if t.key != "" {
 		req.Header.Set("Authorization", "Bearer "+t.key)
 	}
-	var resp response
-	if err := service.DoJSON(ctx, t.client, req, &resp, errorMessage); err != nil {
-		return "", err
-	}
-	if len(resp.Choices) == 0 {
+	return req, nil
+}
+
+func (r response) content() (string, error) {
+	if len(r.Choices) == 0 {
 		return "", errors.New("no choices in response")
 	}
-	c := resp.Choices[0].Message.Content
+	c := r.Choices[0].Message.Content
 	if c == nil || strings.TrimSpace(*c) == "" {
 		return "", errors.New("empty content in response")
 	}
